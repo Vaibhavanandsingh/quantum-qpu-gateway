@@ -1,0 +1,118 @@
+name: quantum-qpu-gateway
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-qpu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qpu}
+      POSTGRES_DB: ${POSTGRES_DB:-qpu_gateway}
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qpu} -d ${POSTGRES_DB:-qpu_gateway}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-qpu}:${POSTGRES_PASSWORD:-qpu}@postgres:5432/${POSTGRES_DB:-qpu_gateway}
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  dispatcher:
+    build:
+      context: .
+      dockerfile: dispatcher/Dockerfile
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-qpu}:${POSTGRES_PASSWORD:-qpu}@postgres:5432/${POSTGRES_DB:-qpu_gateway}
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qpu-fast:
+        condition: service_started
+      qpu-large:
+        condition: service_started
+      qpu-flaky:
+        condition: service_started
+
+  qpu-fast:
+    build: ./mock_qpu
+    environment:
+      QUBIT_CAPACITY: 8
+      MAX_CONCURRENCY: 2
+      LATENCY_MS: 150
+      ERROR_RATE: 0.01
+      NODE_ID: qpu-fast
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qpu-large:
+    build: ./mock_qpu
+    environment:
+      QUBIT_CAPACITY: 32
+      MAX_CONCURRENCY: 1
+      LATENCY_MS: 800
+      ERROR_RATE: 0.02
+      NODE_ID: qpu-large
+    ports:
+      - "8081:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qpu-flaky:
+    build: ./mock_qpu
+    environment:
+      QUBIT_CAPACITY: 16
+      MAX_CONCURRENCY: 2
+      LATENCY_MS: 300
+      ERROR_RATE: 0.30
+      NODE_ID: qpu-flaky
+    ports:
+      - "8082:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:

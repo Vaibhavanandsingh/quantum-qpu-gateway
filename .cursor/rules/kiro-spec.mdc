@@ -1,0 +1,8 @@
+---
+description: Enforce Kiro steering docs and subsystem specs across all implementation tasks
+alwaysApply: true
+---
+- Treat `.kiro/steering/architecture.md`, `.kiro/steering/data-schema.md`, and `.kiro/steering/scheduling.md` as strict architectural constraints.
+- Before writing or modifying code, inspect the active subsystem's `design.md` and `tasks.md` under `.kiro/specs/`.
+- Match all PostgreSQL column names, status enums (`QUEUED`, `DELAYED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`), Redis key patterns, and scoring/cost formulas exactly as specified.
+- Only implement the specific tasks requested in the prompt; do not modify unrelated subsystems.

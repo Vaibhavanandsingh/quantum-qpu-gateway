@@ -1,0 +1,7 @@
+.venv
+.git
+__pycache__
+.pytest_cache
+*.pyc
+.mypy_cache
+benchmark_results.json
