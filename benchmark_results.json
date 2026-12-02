@@ -1,0 +1,15 @@
+{
+  "p50_wait_ms": 53336.401,
+  "p95_wait_ms": 101096.9427,
+  "node_distribution": {
+    "qpu-large": 91,
+    "qpu-fast": 67,
+    "qpu-flaky": 42
+  },
+  "dropped_jobs": 0,
+  "cb_trip_count": 0,
+  "retry_histogram": {
+    "0": 198,
+    "3": 2
+  }
+}

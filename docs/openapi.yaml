@@ -1,0 +1,243 @@
+openapi: 3.1.0
+info:
+  title: Quantum Hardware Access Gateway
+  version: 0.1.0
+  description: Submit quantum jobs and poll their status.
+servers:
+  - url: http://localhost:8000
+paths:
+  /v1/jobs:
+    post:
+      operationId: submitJob
+      summary: Submit a job
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/ApiKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobSubmitRequest"
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobSubmitResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Validation"
+        "429":
+          $ref: "#/components/responses/RateLimit"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/jobs/{job_id}:
+    get:
+      operationId: getJob
+      summary: Poll job status
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/ApiKey"
+      responses:
+        "200":
+          description: Current job row
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStatusResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Validation"
+        "429":
+          $ref: "#/components/responses/RateLimit"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+    Authorization:
+      name: Authorization
+      in: header
+      required: false
+      description: Bearer JWT (`Bearer <token>`) or API key (`ApiKey qpu_<prefix>_<secret>`).
+      schema:
+        type: string
+    ApiKey:
+      name: X-API-Key
+      in: header
+      required: false
+      description: Raw API key. Used when Authorization is omitted.
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: Missing Authorization header
+            message: Missing Authorization header
+            details: null
+    Forbidden:
+      description: Authenticated caller lacks the required role
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: Insufficient role
+            message: Access denied
+            details: null
+    Validation:
+      description: Request body failed validation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: validation_error
+            message: base_priority must be between 1 and 100
+            details:
+              field: base_priority
+    RateLimit:
+      description: Daily shot quota or concurrency cap exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: quota_exceeded
+            message: daily shot quota exceeded
+            details:
+              quota: 10000
+    Unavailable:
+      description: No eligible QPU node, or a dependency is down
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: unavailable
+            message: no eligible QPU nodes
+            details: null
+  schemas:
+    JobSubmitRequest:
+      type: object
+      required: [payload]
+      properties:
+        payload:
+          type: object
+        base_priority:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 10
+        required_qubits:
+          type: integer
+          minimum: 1
+          default: 4
+        shots:
+          type: integer
+          minimum: 1
+          default: 1000
+        estimated_duration_ms:
+          type: integer
+          minimum: 1
+          default: 500
+        scheduled_for:
+          type: string
+          format: date-time
+          nullable: true
+    JobSubmitResponse:
+      type: object
+      required: [job_id, status]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [QUEUED, DELAYED]
+    JobStatusResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        job_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        assigned_node_id:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [QUEUED, DELAYED, RUNNING, COMPLETED, FAILED, CANCELLED]
+        base_priority:
+          type: integer
+        required_qubits:
+          type: integer
+        shots:
+          type: integer
+        estimated_duration_ms:
+          type: integer
+        payload:
+          type: object
+        result:
+          type: object
+          nullable: true
+        error_message:
+          type: string
+          nullable: true
+        retry_count:
+          type: integer
+        scheduled_for:
+          type: string
+          format: date-time
+          nullable: true
+        queued_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+          nullable: true
